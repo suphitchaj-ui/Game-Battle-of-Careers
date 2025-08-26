@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Battle of Careers</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin:0; padding:0;
+    display:flex; flex-direction:column; align-items:center;
+    background: linear-gradient(to bottom right,#e0f7fa,#b2ebf2);
+  }
+  h1 { margin-top:10px; text-align:center; }
+  #controls { display:flex; justify-content:center; gap:10px; margin:10px; flex-wrap:wrap; }
+  #controls select, #controls input, #controls button { padding:8px 12px; border-radius:6px; border:none; font-size:16px; }
+  #controls button { background: linear-gradient(to right, #42a5f5, #7e57c2); color:white; cursor:pointer; }
+  #board { display:grid; grid-template-columns: repeat(8,60px); grid-template-rows: repeat(8,60px); gap:0; border:2px solid #555; }
+  .cell { width:60px; height:60px; display:flex; justify-content:center; align-items:center; font-size:30px; cursor:pointer; }
+  .dark { background:#6a4f4b; }
+  .light { background:#d7ccc8; }
+  .highlight { outline:3px solid yellow; }
+  #info { display:flex; justify-content:space-between; width:480px; margin:10px; font-size:18px; }
+</style>
+</head>
+<body>
+
+<h1>🎯 Battle of Careers</h1>
+
+<div id="controls">
+  <input type="text" id="playerName" placeholder="ชื่อผู้เล่น">
+  <select id="themeSelect">
+    <option value="health">สายการแพทย์</option>
+    <option value="military">สายทหาร</option>
+    <option value="education">สายการศึกษา</option>
+    <option value="sports">สายกีฬา</option>
+    <option value="food">สายอาหาร</option>
+    <option value="engineering">สายช่าง/วิศวกรรม</option>
+    <option value="entertainment">สายบันเทิง</option>
+    <option value="business">สายธุรกิจ</option>
+  </select>
+  <select id="modeSelect">
+    <option value="pvp">ผู้เล่น 2 คน</option>
+    <option value="pve">ผู้เล่น vs AI</option>
+  </select>
+  <button onclick="startGame()">เริ่มเกม</button>
+</div>
+
+<div id="info">
+  <div id="playerScore">คุณ: 0</div>
+  <div id="timer">10:00</div>
+  <div id="aiScore">AI: 0</div>
+</div>
+
+<div id="board"></div>
+
+<script>
+// 🟢 ตัวแปรหลัก
+let board = [];
+let currentPlayer = "red";
+let selectedPiece = null;
+let playerScore = 0, aiScore = 0;
+let timer = 600, timerInterval;
+let theme = "health";
+let mode = "pve";
+
+// 🟢 ธีมอาชีพ
+const themes = {
+  health: {red:["🧑‍⚕️","👨‍⚕️"], blue:["🧑‍⚕️","👨‍⚕️"]},
+  military: {red:["🪖","🎖️"], blue:["🪖","🎖️"]},
+  education: {red:["👩‍🏫","👨‍🏫"], blue:["👩‍🏫","👨‍🏫"]},
+  sports: {red:["🏃‍♀️","🏆"], blue:["🏃‍♀️","🏆"]},
+  food: {red:["👩‍🍳","👨‍🍳"], blue:["👩‍🍳","👨‍🍳"]},
+  engineering: {red:["🔧","🛠️"], blue:["🔧","🛠️"]},
+  entertainment: {red:["🎤","🌟"], blue:["🎤","🌟"]},
+  business: {red:["👔","💼"], blue:["👔","💼"]}
+};
+
+// 🟢 สร้างกระดาน
+function createBoard() {
+  const boardDiv = document.getElementById("board");
+  boardDiv.innerHTML="";
+  board = [];
+  for(let r=0;r<8;r++){
+    let row=[];
+    for(let c=0;c<8;c++){
+      const cell = document.createElement("div");
+      cell.classList.add("cell");
+      if((r+c)%2===0) cell.classList.add("light");
+      else cell.classList.add("dark");
+      cell.dataset.row=r;
+      cell.dataset.col=c;
+      cell.onclick = ()=>selectCell(r,c);
+      boardDiv.appendChild(cell);
+      row.push(null);
+    }
+    board.push(row);
+  }
+  setupPieces();
+}
+
+// 🟢 วางหมากเริ่มต้น
+function setupPieces(){
+  for(let r=0;r<3;r++){
+    for(let c=0;c<8;c++){
+      if((r+c)%2!==0){
+        board[r][c]={player:"blue",type:"normal"};
+      }
+      if((7-r+c)%2!==0){
+        board[7-r][c]={player:"red",type:"normal"};
+      }
+    }
+  }
+  updateBoard();
+}
+
+// 🟢 อัปเดต UI กระดาน
+function updateBoard(){
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const cell = document.querySelector(`.cell[data-row='${r}'][data-col='${c}']`);
+      const piece = board[r][c];
+      if(piece){
+        let icon = themes[theme][piece.player==="red"?"red":"blue"][piece.type==="normal"?0:1];
+        cell.textContent = icon;
+      } else {
+        cell.textContent="";
+      }
+      cell.classList.remove("highlight");
+    }
+  }
+}
+
+// 🟢 เลือกหมาก
+function selectCell(r,c){
+  const piece = board[r][c];
+  if(selectedPiece){
+    movePiece(r,c);
+  } else {
+    if(piece && piece.player===currentPlayer){
+      selectedPiece={row:r,col:c};
+      highlightMoves(r,c);
+    }
+  }
+}
+
+// 🟢 ไฮไลต์ช่องเดิน (ตัวอย่าง: เดินทแยงหน้า 1 ช่อง)
+function highlightMoves(r,c){
+  const moves = [[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]];
+  moves.forEach(m=>{
+    if(m[0]>=0 && m[0]<8 && m[1]>=0 && m[1]<8 && !board[m[0]][m[1]]){
+      document.querySelector(`.cell[data-row='${m[0]}'][data-col='${m[1]}']`).classList.add("highlight");
+    }
+  });
+}
+
+// 🟢 เดินหมาก
+function movePiece(r,c){
+  const s = selectedPiece;
+  const piece = board[s.row][s.col];
+  if(!piece) return;
+  board[r][c]=piece;
+  board[s.row][s.col]=null;
+  selectedPiece=null;
+  currentPlayer = currentPlayer==="red"?"blue":"red";
+  updateBoard();
+  if(mode==="pve" && currentPlayer==="blue"){
+    setTimeout(AIMove,500);
+  }
+}
+
+// 🟢 AI พื้นฐาน
+function AIMove(){
+  // AI เลือกหมากสุ่ม (ยังไม่ซับซ้อน)
+  let moves=[];
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      if(board[r][c] && board[r][c].player==="blue"){
+        const dirs=[[1,-1],[1,1],[-1,-1],[-1,1]];
+        dirs.forEach(d=>{
+          let nr=r+d[0], nc=c+d[1];
+          if(nr>=0 && nr<8 && nc>=0 && nc<8 && !board[nr][nc]){
+            moves.push({from:[r,c],to:[nr,nc]});
+          }
+        });
+      }
+    }
+  }
+  if(moves.length>0){
+    const m = moves[Math.floor(Math.random()*moves.length)];
+    selectedPiece={row:m.from[0],col:m.from[1]};
+    movePiece(m.to[0],m.to[1]);
+  } else {
+    currentPlayer="red";
+  }
+}
+
+// 🟢 เริ่มเกม
+function startGame(){
+  const name = document.getElementById("playerName").value || "ผู้เล่น";
+  theme = document.getElementById("themeSelect").value;
+  mode = document.getElementById("modeSelect").value;
+  playerScore=0; aiScore=0;
+  document.getElementById("playerScore").textContent=`${name}: 0`;
+  document.getElementById("aiScore").textContent=`AI: 0`;
+  timer=600;
+  clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimer,1000);
+  currentPlayer="red";
+  createBoard();
+}
+
+// 🟢 จับเวลา
+function updateTimer(){
+  timer--;
+  let m=Math.floor(timer/60), s=timer%60;
+  document.getElementById("timer").textContent=`${m}:${s<10?"0"+s:s}`;
+  if(timer<=0){
+    clearInterval(timerInterval);
+    alert("หมดเวลา! เกมจบแล้ว");
+  }
+}
+
+</script>
+</body>
+</html>
